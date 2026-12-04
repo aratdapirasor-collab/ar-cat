@@ -10,11 +10,11 @@
   <script src="https://cdn.jsdelivr.net/npm/aframe-extras@7.2.0/dist/aframe-extras.loaders.min.js"></script>
 
   <script>
-    /* ===== ส่วนนี้ไม่ต้องแก้ · component "tap-action" = สิ่งที่เกิดขึ้นเมื่อผู้ใช้แตะโมเดล =====
+    /* ===== component "tap-action" = สิ่งที่เกิดขึ้นเมื่อผู้ใช้แตะโมเดล =====
        ใช้ใน HTML แบบนี้:  tap-action="clip: jump; sound: #meow; caption: ข้อความ"
-       1) เล่นคลิปแอนิเมชัน (clip) 1 รอบ แล้วกลับไปเล่นคลิปเดิม (idle)
+       1) ถ้ามีคลิปแอนิเมชัน จะเล่นคลิปนั้น 1 รอบ แล้วกลับไปเล่นคลิปเดิม (idle)
        2) เล่นเสียง (sound) และแสดงคำบรรยาย (caption) บนจอ สำหรับผู้ที่ปิดเสียงหรือได้ยินไม่ชัด
-       3) ถ้าโมเดลไม่มีคลิปชื่อนั้น จะเด้งขยายแทน ผู้ใช้จึงยังเห็นว่าแตะแล้ว "มีอะไรเกิดขึ้น" */
+       3) ทุก 3 ครั้งที่แตะ จะสลับท่ายืนกับท่านอน */
     AFRAME.registerComponent('tap-action', {
       schema: {
         clip:    { default: '' },      // ชื่อคลิปที่จะเล่นเมื่อแตะ เช่น jump
@@ -24,6 +24,8 @@
       init: function () {
         this.count = 0;
         this.model = this.el.querySelector('[gltf-model]') || this.el;
+        this.standingRotation = { ...this.model.getAttribute('rotation') };
+        this.isLying = false;
         this.clips = [];
         this.model.addEventListener('model-loaded', e => {
           this.clips = (e.detail.model.animations || []).map(a => a.name);
@@ -35,6 +37,7 @@
         const d = this.data, model = this.model;
         this.count++;
         window.LAB.tapped(this.count);
+        if (this.count % 3 === 0) this.changePose();
 
         // 1) แอนิเมชัน
         const mixer = model.getAttribute('animation-mixer');
@@ -48,11 +51,6 @@
           model.addEventListener('animation-finished', () => {
             model.setAttribute('animation-mixer', { clip: idle, loop: 'repeat', crossFadeDuration: 0.3 });
           }, { once: true });
-        } else {
-          model.removeAttribute('animation__tap');
-          model.setAttribute('animation__tap', { property: 'scale', dir: 'alternate', loop: 2, dur: 160,
-            from: AFRAME.utils.coordinates.stringify(model.getAttribute('scale')), to: AFRAME.utils.coordinates.stringify(
-              Object.fromEntries(Object.entries(model.getAttribute('scale')).map(([k, v]) => [k, v * 1.2]))) });
         }
 
         // 2) เสียง + 3) คำบรรยาย
@@ -61,6 +59,24 @@
           if (a) { a.currentTime = 0; a.play().catch(() => {}); }
         }
         if (d.caption) window.LAB.caption(d.caption);
+      },
+      changePose: function () {
+        const model = this.model;
+        this.isLying = !this.isLying;
+        const from = model.getAttribute('rotation');
+        const to = {
+          ...this.standingRotation,
+          z: this.standingRotation.z + (this.isLying ? 90 : 0)
+        };
+        model.removeAttribute('animation__pose');
+        model.setAttribute('animation__pose', {
+          property: 'rotation',
+          from: AFRAME.utils.coordinates.stringify(from),
+          to: AFRAME.utils.coordinates.stringify(to),
+          dur: 500,
+          easing: 'easeInOutSine',
+          fill: 'forwards'
+        });
       }
     });
   </script>
